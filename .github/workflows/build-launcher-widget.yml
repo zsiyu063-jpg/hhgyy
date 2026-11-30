@@ -1,0 +1,214 @@
+name: Build iPhone Launcher Widget
+on:
+  push:
+    paths:
+      - .github/workflows/build-launcher-widget.yml
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  widget:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - name: Compile WidgetKit extension
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir -p Widget AppLauncherWidget.xcodeproj
+          cat > "Widget/AppLauncherWidget.swift" <<'END_SWIFT'
+          import Foundation
+          import SwiftUI
+          import WidgetKit
+
+          private let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "App Launcher"
+
+          private struct LauncherEntry: TimelineEntry {
+              let date: Date
+          }
+
+          private struct LauncherProvider: TimelineProvider {
+              func placeholder(in context: Context) -> LauncherEntry {
+                  LauncherEntry(date: .now)
+              }
+
+              func getSnapshot(in context: Context, completion: @escaping (LauncherEntry) -> Void) {
+                  completion(placeholder(in: context))
+              }
+
+              func getTimeline(in context: Context, completion: @escaping (Timeline<LauncherEntry>) -> Void) {
+                  completion(Timeline(entries: [placeholder(in: context)], policy: .never))
+              }
+          }
+
+          private struct LauncherView: View {
+              var body: some View {
+                  VStack(alignment: .leading, spacing: 4) {
+                      Image(systemName: "car.fill")
+                          .font(.largeTitle)
+                          .foregroundStyle(Color.accentColor)
+                          .accessibilityHidden(true)
+
+                      Spacer(minLength: 4)
+
+                      Text(verbatim: appName)
+                          .font(.headline)
+                          .lineLimit(1)
+                          .minimumScaleFactor(0.7)
+                      Text("打开 App")
+                          .font(.caption)
+                          .foregroundStyle(.secondary)
+                  }
+                  .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                  .accessibilityElement(children: .combine)
+              }
+          }
+
+          @main
+          struct AppLauncherWidget: Widget {
+              var body: some WidgetConfiguration {
+                  StaticConfiguration(kind: "AppLauncherWidget", provider: LauncherProvider()) { _ in
+                      if #available(iOS 17, *) {
+                          LauncherView().containerBackground(.background, for: .widget)
+                      } else {
+                          LauncherView().padding().background(.background)
+                      }
+                  }
+                  .configurationDisplayName(Text(verbatim: appName))
+                  .description("轻点小组件打开 App。")
+                  .supportedFamilies([.systemSmall])
+              }
+          }
+          END_SWIFT
+          cat > "Widget/Info.plist" <<'END_PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleDevelopmentRegion</key>
+            <string>$(DEVELOPMENT_LANGUAGE)</string>
+            <key>CFBundleDisplayName</key>
+            <string>App Launcher</string>
+            <key>CFBundleExecutable</key>
+            <string>$(EXECUTABLE_NAME)</string>
+            <key>CFBundleIdentifier</key>
+            <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+            <key>CFBundleInfoDictionaryVersion</key>
+            <string>6.0</string>
+            <key>CFBundleName</key>
+            <string>$(PRODUCT_NAME)</string>
+            <key>CFBundlePackageType</key>
+            <string>XPC!</string>
+            <key>CFBundleShortVersionString</key>
+            <string>$(MARKETING_VERSION)</string>
+            <key>CFBundleVersion</key>
+            <string>$(CURRENT_PROJECT_VERSION)</string>
+            <key>NSExtension</key>
+            <dict>
+              <key>NSExtensionPointIdentifier</key>
+              <string>com.apple.widgetkit-extension</string>
+            </dict>
+          </dict>
+          </plist>
+          END_PLIST
+          cat > "Widget/Localizable.xcstrings" <<'END_STRINGS'
+          {
+            "sourceLanguage": "zh-Hans",
+            "strings": {
+              "打开 App": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Open App" } } } },
+              "轻点小组件打开 App。": { "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Tap the widget to open the app." } } } }
+            },
+            "version": "1.0"
+          }
+          END_STRINGS
+          cat > "AppLauncherWidget.xcodeproj/project.pbxproj" <<'END_PROJECT'
+          // !$*UTF8*$!
+          {
+            archiveVersion = 1;
+            classes = {};
+            objectVersion = 56;
+            objects = {
+              AC31A284B01B4B558A998401 = { isa = PBXBuildFile; fileRef = AC31A284B01B4B558A998403; };
+              AC31A284B01B4B558A998402 = { isa = PBXBuildFile; fileRef = AC31A284B01B4B558A998404; };
+              AC31A284B01B4B558A998403 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLauncherWidget.swift; sourceTree = "<group>"; };
+              AC31A284B01B4B558A998404 = { isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+              AC31A284B01B4B558A998405 = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+              AC31A284B01B4B558A998406 = { isa = PBXFileReference; explicitFileType = wrapper.app-extension; path = AppLauncherWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+              AC31A284B01B4B558A998407 = { isa = PBXGroup; children = (AC31A284B01B4B558A998408, AC31A284B01B4B558A998409); sourceTree = "<group>"; };
+              AC31A284B01B4B558A998408 = { isa = PBXGroup; children = (AC31A284B01B4B558A998403, AC31A284B01B4B558A998404, AC31A284B01B4B558A998405); path = Widget; sourceTree = "<group>"; };
+              AC31A284B01B4B558A998409 = { isa = PBXGroup; children = (AC31A284B01B4B558A998406); name = Products; sourceTree = "<group>"; };
+              AC31A284B01B4B558A99840A = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AC31A284B01B4B558A998401); runOnlyForDeploymentPostprocessing = 0; };
+              AC31A284B01B4B558A99840B = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+              AC31A284B01B4B558A99840C = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (AC31A284B01B4B558A998402); runOnlyForDeploymentPostprocessing = 0; };
+              AC31A284B01B4B558A99840D = {
+                isa = PBXNativeTarget;
+                buildConfigurationList = AC31A284B01B4B558A998411;
+                buildPhases = (AC31A284B01B4B558A99840A, AC31A284B01B4B558A99840B, AC31A284B01B4B558A99840C);
+                buildRules = ();
+                dependencies = ();
+                name = AppLauncherWidget;
+                productName = AppLauncherWidget;
+                productReference = AC31A284B01B4B558A998406;
+                productType = "com.apple.product-type.app-extension";
+              };
+              AC31A284B01B4B558A99840E = {
+                isa = XCBuildConfiguration;
+                buildSettings = { CLANG_ENABLE_MODULES = YES; };
+                name = Release;
+              };
+              AC31A284B01B4B558A99840F = {
+                isa = XCBuildConfiguration;
+                buildSettings = {
+                  APPLICATION_EXTENSION_API_ONLY = YES;
+                  CURRENT_PROJECT_VERSION = 1;
+                  GENERATE_INFOPLIST_FILE = NO;
+                  INFOPLIST_FILE = Widget/Info.plist;
+                  IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+                  LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+                  MARKETING_VERSION = 1.0;
+                  PRODUCT_BUNDLE_IDENTIFIER = com.example.applauncher.widget;
+                  PRODUCT_NAME = "$(TARGET_NAME)";
+                  SDKROOT = iphoneos;
+                  SKIP_INSTALL = YES;
+                  SUPPORTED_PLATFORMS = iphoneos;
+                  SWIFT_EMIT_LOC_STRINGS = YES;
+                  SWIFT_VERSION = 5.0;
+                  TARGETED_DEVICE_FAMILY = "1,2";
+                };
+                name = Release;
+              };
+              AC31A284B01B4B558A998410 = { isa = XCConfigurationList; buildConfigurations = (AC31A284B01B4B558A99840E); defaultConfigurationName = Release; };
+              AC31A284B01B4B558A998411 = { isa = XCConfigurationList; buildConfigurations = (AC31A284B01B4B558A99840F); defaultConfigurationName = Release; };
+              AC31A284B01B4B558A998412 = {
+                isa = PBXProject;
+                attributes = { LastUpgradeCheck = 1600; };
+                buildConfigurationList = AC31A284B01B4B558A998410;
+                compatibilityVersion = "Xcode 14.0";
+                developmentRegion = "zh-Hans";
+                hasScannedForEncodings = 0;
+                knownRegions = ("zh-Hans", en, Base);
+                mainGroup = AC31A284B01B4B558A998407;
+                productRefGroup = AC31A284B01B4B558A998409;
+                projectDirPath = "";
+                projectRoot = "";
+                targets = (AC31A284B01B4B558A99840D);
+              };
+            };
+            rootObject = AC31A284B01B4B558A998412;
+          }
+          END_PROJECT
+          xcodebuild -project AppLauncherWidget.xcodeproj -target AppLauncherWidget \
+            -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO \
+            ARCHS=arm64 CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/widget" build
+          extension="$RUNNER_TEMP/widget/AppLauncherWidget.appex"
+          lipo "$extension/AppLauncherWidget" -verify_arch arm64
+          /usr/bin/ditto -c -k --norsrc --keepParent "$extension" "$RUNNER_TEMP/AppLauncherWidget.appex.zip"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/AppLauncherWidget.appex.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
